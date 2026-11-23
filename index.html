@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mahindra AI Car Model Detector</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      margin: 0; background: #0d1117; color: #e6edf3;
+      display: flex; flex-direction: column; align-items: center; padding: 32px 16px;
+    }
+    .container { max-width: 900px; width: 100%; }
+    h1 { text-align: center; margin-bottom: 6px; color: #58a6ff; }
+    p.subtitle { text-align: center; color: #8b949e; margin-top: 0; margin-bottom: 28px; }
+    .upload-card {
+      background: #161b22; border: 2px dashed #30363d; border-radius: 12px;
+      padding: 32px; text-align: center; transition: 0.2s;
+    }
+    .upload-card.dragover { border-color: #58a6ff; background: #1c2128; }
+    input[type="file"] { display: none; }
+    .btn-group {
+      display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 18px;
+    }
+    .btn {
+      border: none; padding: 12px 26px; font-size: 16px; font-weight: 600;
+      border-radius: 8px; cursor: pointer; transition: transform 0.1s ease, background 0.2s ease;
+      display: inline-block; user-select: none;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn-select { background: #1f6feb; color: #fff; }
+    .btn-select:hover { background: #388bfd; }
+    .btn-detect { background: #238636; color: #fff; }
+    .btn-detect:hover:not(:disabled) { background: #2ea043; }
+    .btn-detect:disabled {
+      background: #21262d; color: #6e7681; border: 1px solid #30363d; cursor: not-allowed;
+    }
+    #previewBox { margin-top: 16px; display: none; }
+    #previewBox img {
+      max-height: 180px; border-radius: 8px; border: 1px solid #30363d;
+    }
+    .results-grid {
+      display: none; grid-template-columns: 1.4fr 1fr; gap: 24px; margin-top: 28px;
+    }
+    @media (max-width: 768px) { .results-grid { grid-template-columns: 1fr; } }
+    .card {
+      background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px;
+    }
+    .card img { width: 100%; border-radius: 8px; display: block; }
+    .det-item {
+      background: #0d1117; border: 1px solid #30363d; border-left: 4px solid #58a6ff;
+      border-radius: 8px; padding: 14px; margin-bottom: 12px;
+    }
+    .det-row { display: flex; justify-content: space-between; margin: 6px 0; font-size: 15px; }
+    .label { color: #8b949e; }
+    .value { font-weight: 700; color: #ffffff; }
+    .badge {
+      background: #1f6feb33; color: #58a6ff; padding: 2px 10px;
+      border-radius: 999px; font-size: 13px; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Mahindra AI Car Model Detection</h1>
+    <p class="subtitle">Upload any Mahindra SUV image to detect its bounding box, company, and exact model name</p>
+
+    <div class="upload-card" id="dropZone">
+      <div id="fileName" style="font-size: 17px; font-weight: 600;">Select or drag & drop a Mahindra car image (.jpg, .png, .webp)</div>
+      <div style="color: #8b949e; font-size: 13px; margin-top: 6px;">Trained Models: Mahindra Thar • Mahindra Scorpio N • Mahindra XUV700 • Mahindra Bolero • Mahindra XUV 3XO</div>
+
+      <div id="previewBox">
+        <img id="previewImg" alt="Selected Car Preview" />
+      </div>
+
+      <input type="file" id="fileInput" accept="image/*" />
+
+      <div class="btn-group">
+        <label for="fileInput" class="btn btn-select">1. Choose Car Image</label>
+        <button type="button" class="btn btn-detect" id="detectBtn" disabled>2. Detect Car</button>
+      </div>
+    </div>
+
+    <div class="results-grid" id="resultsSection">
+      <div class="card">
+        <h3 style="margin-top: 0;">Detected Bounding Box</h3>
+        <img id="outputImage" alt="Detection Result" />
+      </div>
+      <div class="card">
+        <h3 style="margin-top: 0;">Vehicle Identification</h3>
+        <div id="detectionsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let selectedFile = null;
+    const fileInput = document.getElementById("fileInput");
+    const detectBtn = document.getElementById("detectBtn");
+    const fileNameEl = document.getElementById("fileName");
+    const previewBox = document.getElementById("previewBox");
+    const previewImg = document.getElementById("previewImg");
+    const dropZone = document.getElementById("dropZone");
+
+    function loadSelectedFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      fileNameEl.innerText = "Selected: " + file.name;
+      previewImg.src = URL.createObjectURL(file);
+      previewBox.style.display = "block";
+      detectBtn.disabled = false;
+    }
+
+    fileInput.addEventListener("change", (e) => {
+      loadSelectedFile(e.target.files[0]);
+    });
+
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("dragover");
+    });
+
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      loadSelectedFile(e.dataTransfer.files[0]);
+    });
+
+    detectBtn.addEventListener("click", async () => {
+      if (!selectedFile) {
+        alert("Please choose a car image first.");
+        return;
+      }
+
+      detectBtn.disabled = true;
+      detectBtn.innerText = "Detecting...";
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      try {
+        const res = await fetch("/predict", { method: "POST", body: formData });
+        if (!res.ok) throw new Error("Server returned status " + res.status);
+        const data = await res.json();
+
+        document.getElementById("outputImage").src = data.image;
+        const list = document.getElementById("detectionsList");
+        list.innerHTML = "";
+
+        if (!data.detections || data.detections.length === 0) {
+          list.innerHTML = `<div class="det-item">No trained Mahindra model detected. Try a clearer exterior photo.</div>`;
+        } else {
+          data.detections.forEach((d, i) => {
+            list.innerHTML += `
+              <div class="det-item">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <strong>Detection #${i + 1}</strong>
+                  <span class="badge">${d.confidence}% Match</span>
+                </div>
+                <div class="det-row"><span class="label">Company:</span><span class="value">${d.company}</span></div>
+                <div class="det-row"><span class="label">Car Name:</span><span class="value">${d.car_name}</span></div>
+                <div class="det-row"><span class="label">Full Label:</span><span class="value" style="color:#58a6ff;">${d.full_label}</span></div>
+              </div>
+            `;
+          });
+        }
+
+        document.getElementById("resultsSection").style.display = "grid";
+      } catch (err) {
+        console.error(err);
+        alert("Detection failed: " + err.message + ". Make sure python app.py is running.");
+      } finally {
+        detectBtn.disabled = false;
+        detectBtn.innerText = "2. Detect Car";
+      }
+    });
+  </script>
+</body>
+</html>
